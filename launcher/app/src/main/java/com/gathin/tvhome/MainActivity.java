@@ -200,6 +200,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private String greetingName = "";
     /** Optional time-of-day backdrop (config.xml, sky_intensity); 0 keeps it hidden. */
     private SkyView sky;
+    /** Built-in Itachi Uchiha Sharingan eye-tracking backdrop. */
+    private SharinganEyeView sharinganView;
+    private TextView topTooltip;
+    private DockDecoration dockDecoration;
+    private boolean itachiActive;
+    private boolean itachiCrimsonGlow;
+    private String itachiPreset;
+    private final Rect eyeTargetRect = new Rect();
+    private final int[] tmpLoc = new int[2];
+    private final int[] rootLoc = new int[2];
     private String vpnApp;
     /** vpn_pill: the VPN shown as its own pill (btnVpn) instead of a badge in the network pill. Off with top_menu. */
     private boolean vpnPill;
@@ -400,7 +410,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         applyViewInputsHandler(cfg.handleViewInputs);
         settingsKeycodes = cfg.settingsKeycodes;
         settingsKeyPanel = cfg.settingsKeyPanel;
-        COLUMNS = cfg.columns;
+        itachiPreset = ItachiTheme.getPreset(this);
+        boolean hasCustomCols = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE).contains("columns");
+        if (ItachiTheme.isActive(this) && !hasCustomCols) {
+            COLUMNS = ItachiTheme.isOrbPreset(itachiPreset) ? 6 : 5;
+        } else {
+            COLUMNS = cfg.columns;
+        }
         animations = cfg.animations;
         advancedEffects = cfg.animations && cfg.advancedEffects;
         reducedMotion = cfg.reducedMotion;
@@ -434,15 +450,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
+        sharinganView = findViewById(R.id.sharinganView);
+        topTooltip = findViewById(R.id.topTooltip);
+        itachiActive = ItachiTheme.isActive(this);
+        itachiCrimsonGlow = itachiActive && ItachiTheme.isCrimsonGlow(this);
+        sharinganView.configure(this);
         glass = findViewById(R.id.glass);
-        glass.setStyle(cfg.glassStyle);
-        if (festive) glass.setAccent(festival.accentColor());
+        boolean itachiDark = itachiActive && ItachiTheme.isDarkTiles(this);
+        glass.setOrbMode(itachiDark && ItachiTheme.isOrbPreset(itachiPreset));
+        glass.setEditorialTint(itachiDark && ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset));
+        glass.setStyle(itachiCrimsonGlow ? Config.GLASS_HALO : cfg.glassStyle);
+        if (itachiCrimsonGlow) glass.setAccent(ItachiTheme.accentColor(itachiPreset));
+        else if (festive) glass.setAccent(festival.accentColor());
         ambient = findViewById(R.id.ambient);
         // The glow is one bitmap, so its alpha can be applied while drawing it. Otherwise every frame of
         // a fade renders it into a full-screen offscreen buffer first.
         ambient.forceHasOverlappingRendering(false);
-        ambientGlow = cfg.ambientGlow;
-        appGlow = cfg.appGlow;
+        ambientGlow = cfg.ambientGlow && !itachiActive;
+        appGlow = cfg.appGlow && !itachiCrimsonGlow;
         if (!ambientGlow) ambient.setVisibility(View.GONE);
         heroName = findViewById(R.id.heroName);
         hero = findViewById(R.id.hero);
@@ -460,7 +485,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (cinematic) setUpCinematicShelf(cfg.cinematicScrim);
         // dock_title false: the name above the dock (and the cinematic lines under it) never shows; the glow
         // still follows the dock.
-        if (!cfg.dockTitle) hero.setVisibility(View.GONE);
+        boolean showDockTitle = itachiActive
+                ? ItachiTheme.isHeroTitlePreset(itachiPreset)
+                : cfg.dockTitle;
+        if (!showDockTitle) hero.setVisibility(View.GONE);
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
         greetingColor = greeting.getCurrentTextColor();
@@ -588,8 +616,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onChildViewDetachedFromWindow(@NonNull View v) {
             }
         });
-        if (dockRow) grid.addItemDecoration(new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
-                singleRow, cfg.dockBandAll));
+        boolean itachiDockBand = itachiActive
+                ? ItachiTheme.isOrbPreset(itachiPreset)
+                : cfg.dockBand;
+        int itachiDockOpacity = itachiActive ? 40 : cfg.dockOpacity;
+        if (dockRow) {
+            dockDecoration = new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, itachiDockOpacity, cfg.dockGlass, cfg.dockEvenPadding, itachiDockBand,
+                    singleRow, cfg.dockBandAll);
+            if (itachiActive && ItachiTheme.isOrbPreset(itachiPreset)) {
+                dockDecoration.setFollowFocusRow(true);
+            }
+            grid.addItemDecoration(dockDecoration);
+        }
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
         // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too).
         if (animations && !reducedMotion) {
@@ -605,7 +643,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
         // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
         // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
-        int rowsBelowDock = cfg.rowsBelowDock;
+        int rowsBelowDock = itachiActive ? 0 : cfg.rowsBelowDock;
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int h = b - t;
             // Item height follows the tile size, which follows the columns and the rows that must fit (AppAdapter.tileWidthPx).
@@ -735,9 +773,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         btnLibraryTop.setVisibility(cfg.libraryButton && cfg.appLibrary ? View.VISIBLE : View.GONE);
         addTopBarApps(cfg.topBarApps, cfg.launchActions);
-        iconOnlyButtons = cfg.iconOnlyButtons;
+        iconOnlyButtons = itachiActive || cfg.iconOnlyButtons;
         topMenu = cfg.topMenu;
-        wifiIconOnly = iconOnlyButtons && cfg.wifiLabelWidth <= 0;
+        wifiIconOnly = iconOnlyButtons && (itachiActive || cfg.wifiLabelWidth <= 0);
         if (cfg.wifiStatusColor) {
             wifiPlainTint = btnWifi.getCompoundDrawableTintList();
             wifiOnlineTint = getColorStateList(R.color.pill_icon_online);
@@ -769,7 +807,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             else makeIconOnly(btnWifi);
             makeIconOnly((TextView) btnSettings);
         }
-        if (cfg.iconOnlyInputs) makeIconOnly((TextView) btnInputs);
+        if (itachiActive || cfg.iconOnlyInputs) makeIconOnly((TextView) btnInputs);
+        if (itachiActive) applyItachiUiSkin();
         btnSettings.setOnLongClickListener(v -> {
             showSettingsMenu();
             return true;
@@ -795,9 +834,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnInputs.setOnKeyListener(pillKeys);
         btnWifi.setOnKeyListener(pillKeys);
         btnVpn.setOnKeyListener(pillKeys);
-        btnSettings.setOnKeyListener(pillKeys);
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
+        View btnTheme = findViewById(R.id.btnTheme);
+        if (btnTheme != null) {
+            btnTheme.setOnClickListener(v -> showItachiThemePicker());
+            btnTheme.setOnLongClickListener(v -> {
+                startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
+                return true;
+            });
+            btnTheme.setOnKeyListener(pillKeys);
+        }
+        btnSettings.setOnKeyListener(pillKeys);
         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
         if (advancedEffects) {
             List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnSettings));
@@ -810,10 +858,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
 
-        // Hide the glass when focus leaves the tiles.
+        // Hide the glass when focus leaves the tiles, steer Itachi's Sharingan eyes, and show top-bar tooltip overlay.
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((oldF, newF) -> {
             boolean onTile = newF != null && newF.getId() == R.id.card;
             if (!onTile) hideGlass();
+            updateTopTooltip(newF);
+            if (itachiActive && newF != null && newF.getWidth() > 0 && newF.isAttachedToWindow()) {
+                newF.getLocationInWindow(tmpLoc);
+                root.getLocationInWindow(rootLoc);
+                float cx = (tmpLoc[0] - rootLoc[0]) + newF.getWidth() * 0.5f;
+                float cy = (tmpLoc[1] - rootLoc[1]) + newF.getHeight() * 0.5f;
+                sharinganView.lookAt(cx, cy);
+            }
         });
 
         packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -984,6 +1040,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (showStats) startStats();
         sky.update();
+        if (sharinganView != null) sharinganView.resume();
         wallpaperPlayer.start();
         handler.postDelayed(minuteTick, MINUTE_MS);
         if (festive && diya != null) {
@@ -1154,6 +1211,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
         wallpaperPlayer.stop();
+        if (sharinganView != null) sharinganView.pause();
         stopAmbientAnimation();
         hero.animate().cancel();
         ambient.animate().cancel();
@@ -1489,7 +1547,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         drop();
         reordering = false;
         adapter.setReordering(false);
-        glass.setAccent(festive ? festival.accentColor() : 0);
+        glass.setAccent(itachiCrimsonGlow ? ItachiTheme.accentColor(itachiPreset) : (festive ? festival.accentColor() : 0));
         btnReorder.setActivated(false);
         List<String> keys = adapter.movableKeys();
         List<String> before = orderAtStart;
@@ -1634,9 +1692,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         // Tile rect in root coordinates, using layout positions (ignores the scale animation).
+        if (dockDecoration != null && itachiActive && ItachiTheme.isOrbPreset(itachiPreset)) {
+            if (dockDecoration.setActiveRow(position / COLUMNS)) {
+                grid.invalidateItemDecorations();
+            }
+        }
         Rect r = tileRect;
         r.set(0, 0, card.getWidth(), card.getHeight());
         root.offsetDescendantRectToMyCoords(card, r);
+        if (itachiActive && sharinganView != null) {
+            sharinganView.lookAt(r.exactCenterX(), r.exactCenterY());
+        }
         float pad = 6f * density;        // matches GlassView's glow inset
         float scale = adapter.focusScale();
         float w = card.getWidth() * scale + 2 * pad;
@@ -1650,7 +1716,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             lp.height = (int) h;
             glass.setLayoutParams(lp);
             // GlassView draws its slab inset by pad, i.e. exactly over the zoomed tile: same corners as the tile.
-            glass.setRadius(AppAdapter.cornerRadius(card.getWidth(), density) * scale);
+            float baseRadius = (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_TSUKUYOMI.equals(itachiPreset))
+                    ? 10f * density
+                    : (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_GOLDEN_DUSK.equals(itachiPreset))
+                    ? 12f * density
+                    : (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset))
+                    ? 16f * density
+                    : (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_AURORA.equals(itachiPreset))
+                    ? 20f * density
+                    : AppAdapter.cornerRadius(card.getWidth(), density);
+            glass.setRadius(baseRadius * scale);
         }
         glassCardW = card.getWidth();
         glassTargetX = x;
@@ -2515,6 +2590,27 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!festiveGreeting.isEmpty()) {
             greeting.setText(festiveGreeting);
             greeting.setTextColor(liftTowardsWhite(festival.accentColor(), 0.25f));
+        } else if (itachiActive) {
+            String base = greetingName.isEmpty() ? getString(res)
+                    : getString(R.string.greeting_with_name, getString(res), greetingName);
+            if (ItachiTheme.PRESET_CRIMSON_MOON.equals(itachiPreset)) {
+                greeting.setText("TSUKUYOMI");
+                greeting.setTextColor(0xE6FF4D58);
+            } else if (ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset)) {
+                greeting.setVisibility(View.GONE);
+            } else if (ItachiTheme.PRESET_AURORA.equals(itachiPreset)) {
+                greeting.setText("ABISKO AURORA  \u00B7  " + base);
+                greeting.setTextColor(0xF07AF5B8);
+            } else if (ItachiTheme.PRESET_GOLDEN_DUSK.equals(itachiPreset)) {
+                greeting.setText("GOLDEN DUSK  \u00B7  " + base);
+                greeting.setTextColor(0xF0F2CE74);
+            } else if (ItachiTheme.PRESET_AUTUMN_MIRROR.equals(itachiPreset)) {
+                greeting.setText("AUTUMN MIRROR");
+                greeting.setTextColor(0xF0F5D28A);
+            } else {
+                greeting.setText("UCHIHA  \u00B7  " + base);
+                greeting.setTextColor(0xE6FF3B47);
+            }
         } else {
             greeting.setText(greetingName.isEmpty() ? getString(res)
                     : getString(R.string.greeting_with_name, getString(res), greetingName));
@@ -2912,7 +3008,203 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    private void applyItachiUiSkin() {
+        boolean isMoon = ItachiTheme.PRESET_CRIMSON_MOON.equals(itachiPreset);
+        boolean isEditorial = ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset);
+        boolean isAurora = ItachiTheme.PRESET_AURORA.equals(itachiPreset);
+        boolean isGolden = ItachiTheme.PRESET_GOLDEN_DUSK.equals(itachiPreset);
+        boolean isAutumn = ItachiTheme.PRESET_AUTUMN_MIRROR.equals(itachiPreset);
+
+        View divider = findViewById(R.id.clockDivider);
+        TextView clockView = findViewById(R.id.clock);
+        TextView dateView = findViewById(R.id.date);
+        TextView ampmView = findViewById(R.id.ampm);
+
+        if (isMoon || isEditorial || isGolden || isAutumn) {
+            // Stack the date cleanly below the clock
+            if (divider != null) divider.setVisibility(View.GONE);
+            if (dateView != null && dateView.getParent() instanceof ViewGroup) {
+                ViewGroup oldParent = (ViewGroup) dateView.getParent();
+                oldParent.removeView(dateView);
+                LinearLayout leftBlock = findViewById(R.id.leftBlock);
+                if (leftBlock != null) {
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    dlp.topMargin = Math.round(4f * density);
+                    dlp.setMarginStart(Math.round(isAutumn ? 0f : 4f * density));
+                    leftBlock.addView(dateView, dlp);
+                }
+            }
+            if (isAutumn) {
+                // Architectural CENTERED giant clock in the upper-center of the screen!
+                LinearLayout leftBlock = findViewById(R.id.leftBlock);
+                if (leftBlock != null) {
+                    RelativeLayout.LayoutParams llp = (RelativeLayout.LayoutParams) leftBlock.getLayoutParams();
+                    llp.removeRule(RelativeLayout.START_OF);
+                    llp.removeRule(RelativeLayout.ALIGN_PARENT_START);
+                    llp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+                    llp.topMargin = Math.round(28f * density);
+                    llp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    leftBlock.setLayoutParams(llp);
+                    leftBlock.setGravity(Gravity.CENTER_HORIZONTAL);
+                    if (greeting != null) greeting.setGravity(Gravity.CENTER_HORIZONTAL);
+                    if (dateView != null) {
+                        dateView.setGravity(Gravity.CENTER_HORIZONTAL);
+                        dateView.setTextColor(0xE6F7EFE0);
+                    }
+                    if (clockView != null) {
+                        clockView.setTextSize(78f);
+                        clockView.setTextColor(0xFFFFFFFF);
+                        if (clockView.getParent() instanceof LinearLayout) {
+                            LinearLayout row = (LinearLayout) clockView.getParent();
+                            row.setLayoutParams(new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                            row.setGravity(Gravity.CENTER_HORIZONTAL);
+                        }
+                    }
+                    if (ampmView != null) ampmView.setVisibility(View.GONE);
+                }
+                LinearLayout topBar = findViewById(R.id.topButtons);
+                if (topBar != null) {
+                    RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) topBar.getLayoutParams();
+                    tlp.removeRule(RelativeLayout.ALIGN_BOTTOM);
+                    tlp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+                    tlp.topMargin = Math.round(6f * density);
+                    topBar.setLayoutParams(tlp);
+                    topBar.setBackgroundResource(R.drawable.theme_capsule_autumn_bg);
+                    int pH = Math.round(6f * density);
+                    int pV = Math.round(4f * density);
+                    topBar.setPadding(pH, pV, pH, pV);
+                }
+            } else if (isMoon) {
+                if (clockView != null) clockView.setTextColor(0xFFF9EFE6);
+                if (ampmView != null) ampmView.setTextColor(0xCCFF6B74);
+                if (dateView != null) dateView.setTextColor(0xCCF2DDD4);
+            } else if (isGolden) {
+                if (clockView != null) clockView.setTextColor(0xFFFDF8EE);
+                if (ampmView != null) ampmView.setTextColor(0xE6F2CE74);
+                if (dateView != null) dateView.setTextColor(0xD9F2E8D5);
+                addHeroAccentBar(ItachiTheme.GOLD_ACCENT);
+            } else {
+                if (clockView != null) clockView.setTextColor(0xFFFFFFFF);
+                if (ampmView != null) ampmView.setTextColor(0xB3FFFFFF);
+                if (dateView != null) dateView.setTextColor(0xB3D8D8E0);
+                addHeroAccentBar(ItachiTheme.CRIMSON_ACCENT);
+            }
+        } else {
+            int accent = ItachiTheme.accentColor(itachiPreset);
+            if (divider != null) {
+                divider.setBackgroundColor(accent);
+                ViewGroup.LayoutParams lp = divider.getLayoutParams();
+                lp.width = Math.max(2, Math.round(2f * density));
+                divider.setLayoutParams(lp);
+            }
+            if (dateView != null) dateView.setTextColor(isAurora ? 0xE6E6F9F2 : 0xD9F0E6E8);
+            if (ampmView != null) ampmView.setTextColor(isAurora ? 0xE67AF5B8 : 0xCCFF4D58);
+        }
+
+        int pillBg = isMoon ? R.drawable.itachi_pill_moon_bg
+                : isEditorial ? R.drawable.itachi_pill_editorial_bg
+                : isAurora ? R.drawable.theme_pill_aurora_bg
+                : isGolden ? R.drawable.theme_pill_gold_bg
+                : isAutumn ? R.drawable.theme_pill_autumn_bg
+                : R.drawable.itachi_pill_bg;
+        android.content.res.ColorStateList iconTint = getColorStateList(R.color.itachi_pill_icon);
+        View[] pills = {btnInputs, btnWifi, findViewById(R.id.btnTheme), findViewById(R.id.btnSettings), btnReorder, btnLibraryTop};
+        for (View p : pills) {
+            if (p == null) continue;
+            p.setBackgroundResource(pillBg);
+            if (p instanceof TextView) {
+                ((TextView) p).setCompoundDrawableTintList(iconTint);
+                ((TextView) p).setTextColor(iconTint);
+            }
+        }
+    }
+
+    private void addHeroAccentBar(int color) {
+        if (hero instanceof LinearLayout) {
+            LinearLayout heroBox = (LinearLayout) hero;
+            heroBox.setOrientation(LinearLayout.HORIZONTAL);
+            heroBox.setGravity(Gravity.CENTER_VERTICAL);
+            View bar = new View(this);
+            bar.setBackgroundColor(color);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    Math.round(4f * density), Math.round(48f * density));
+            blp.setMarginEnd(Math.round(16f * density));
+            heroBox.addView(bar, 0, blp);
+        }
+    }
+
+    private void updateTopTooltip(View focused) {
+        if (topTooltip == null) return;
+        String label = null;
+        if (focused != null) {
+            int id = focused.getId();
+            if (id == R.id.btnInputs) label = getString(R.string.inputs);
+            else if (id == R.id.btnWifi) label = getString(R.string.wifi);
+            else if (id == R.id.btnTheme) label = "Theme";
+            else if (id == R.id.btnSettings) label = getString(R.string.settings);
+            else if (id == R.id.btnReorder) label = getString(R.string.reorder);
+            else if (id == R.id.btnLibraryTop) label = getString(R.string.app_library);
+        }
+        if (label == null || focused.getWidth() <= 0) {
+            topTooltip.animate().alpha(0f).setDuration(110).start();
+            return;
+        }
+        topTooltip.setText(label);
+        topTooltip.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int tw = topTooltip.getMeasuredWidth();
+        focused.getLocationInWindow(tmpLoc);
+        root.getLocationInWindow(rootLoc);
+        float centerX = (tmpLoc[0] - rootLoc[0]) + focused.getWidth() * 0.5f;
+        float bottomY = (tmpLoc[1] - rootLoc[1]) + focused.getHeight();
+        float tx = centerX - tw * 0.5f;
+        float maxTx = root.getWidth() - tw - 16f * density;
+        tx = Math.max(16f * density, Math.min(maxTx, tx));
+        float ty = bottomY + 8f * density;
+        topTooltip.setTranslationX(tx);
+        topTooltip.setTranslationY(ty);
+        topTooltip.animate().alpha(1f).setDuration(130).start();
+    }
+
+    private void showItachiThemePicker() {
+        String current = ItachiTheme.getPreset(this);
+        final String[] values = {
+                ItachiTheme.PRESET_TSUKUYOMI,
+                ItachiTheme.PRESET_CRIMSON_MOON,
+                ItachiTheme.PRESET_EDITORIAL,
+                ItachiTheme.PRESET_AURORA,
+                ItachiTheme.PRESET_GOLDEN_DUSK,
+                ItachiTheme.PRESET_AUTUMN_MIRROR,
+                ItachiTheme.PRESET_OFF,
+                "settings"
+        };
+        String[] labels = {
+                (ItachiTheme.PRESET_TSUKUYOMI.equals(current) ? "\u2713  " : "     ") + "Itachi: Tsukuyomi (Sharp Cards)",
+                (ItachiTheme.PRESET_CRIMSON_MOON.equals(current) ? "\u2713  " : "     ") + "Itachi: Crimson Moon (Orbs)",
+                (ItachiTheme.PRESET_EDITORIAL.equals(current) ? "\u2713  " : "     ") + "Itachi: Akatsuki Editorial",
+                (ItachiTheme.PRESET_AURORA.equals(current) ? "\u2713  " : "     ") + "Abisko Aurora (Glacier Glass)",
+                (ItachiTheme.PRESET_GOLDEN_DUSK.equals(current) ? "\u2713  " : "     ") + "Golden Dusk (Champagne Gold)",
+                (ItachiTheme.PRESET_AUTUMN_MIRROR.equals(current) ? "\u2713  " : "     ") + "Autumn Mirror (Centered Clock)",
+                (ItachiTheme.PRESET_OFF.equals(current) ? "\u2713  " : "     ") + "Default Theme (Off)",
+                "     Theme & Eye Settings..."
+        };
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Switch Theme")
+                .setItems(labels, (dialog, which) -> {
+                    String picked = values[which];
+                    if ("settings".equals(picked)) {
+                        startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
+                    } else if (!picked.equals(current)) {
+                        ItachiTheme.setPreset(this, picked);
+                        recreate();
+                    }
+                })
+                .show();
+    }
+
     private void open(Intent i) {
+        if (itachiActive && sharinganView != null) sharinganView.triggerMangekyouBurst();
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(i);

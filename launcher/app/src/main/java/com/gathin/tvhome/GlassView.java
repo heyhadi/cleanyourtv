@@ -29,6 +29,11 @@ public class GlassView extends View {
     /** glass_style rim or halo: no sheen and no fill, only the crisp rim (and, for halo, a lighter outer glow). */
     private boolean flat;
     private boolean halo;
+    /** Circular orb highlight mode (used by Itachi Crimson Moon medallion dock). */
+    private boolean orbMode;
+    /** Subtle crimson interior wash (used by Itachi Editorial magazine cards). */
+    private boolean editorialTint;
+    private final Paint tintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public GlassView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -74,6 +79,18 @@ public class GlassView extends View {
         invalidate();
     }
 
+    void setOrbMode(boolean enabled) {
+        orbMode = enabled;
+        invalidate();
+    }
+
+    void setEditorialTint(boolean enabled) {
+        editorialTint = enabled;
+        tintPaint.setStyle(Paint.Style.FILL);
+        tintPaint.setColor(0x28E50914);
+        invalidate();
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
@@ -85,6 +102,30 @@ public class GlassView extends View {
     protected void onDraw(Canvas canvas) {
         float inset = 6f * density;   // room for the glow
         rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+
+        if (orbMode) {
+            float cw = rect.width();
+            float ch = rect.height();
+            float cx = rect.left + cw * 0.5f;
+            float cy = rect.top + ItachiTileDrawable.orbCenterY(ch);
+            float r = ItachiTileDrawable.orbRadius(cw, ch);
+            int rings = 12;
+            float step = (inset * 1.15f) / rings;
+            glow.setStrokeWidth(step + 0.6f);
+            for (int i = 0; i < rings; i++) {
+                float o = step * (i + 0.5f);
+                float t = 1f - (float) i / rings;
+                glow.setColor(Math.round(0x88 * t) << 24 | glowRgb);
+                canvas.drawCircle(cx, cy, r + o, glow);
+            }
+            rim.setStrokeWidth(2.4f * density);
+            canvas.drawCircle(cx, cy, r + 1f * density, rim);
+            return;
+        }
+
+        if (editorialTint) {
+            canvas.drawRoundRect(rect, radius, radius, tintPaint);
+        }
 
         // Outer glow: thin rings across the inset, each a little fainter, so it fades out smoothly. Three wide
         // strokes left visible bands once the glow took an app's colour at a stronger alpha. The hardware layer

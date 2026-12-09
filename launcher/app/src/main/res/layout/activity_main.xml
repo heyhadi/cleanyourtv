@@ -12,6 +12,14 @@
         android:layout_height="match_parent"
         android:importantForAccessibility="no" />
 
+    <!-- Built-in Itachi Uchiha theme with real-time focus-tracking Sharingan eyes. -->
+    <com.gathin.tvhome.SharinganEyeView
+        android:id="@+id/sharinganView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:importantForAccessibility="no" />
+
     <!-- Cinematic top shelf (cinematic_home): the focused dock app's artwork, a few pixels across and
          stretched over the screen, which softens it like a blur without the cost of one. Hidden otherwise. -->
     <ImageView
@@ -363,6 +371,13 @@
                     android:nextFocusDown="@+id/grid" />
 
                 <TextView
+                    android:id="@+id/btnTheme"
+                    style="@style/TopButtonIcon"
+                    android:contentDescription="Theme"
+                    android:drawableStart="@drawable/ic_sharingan"
+                    android:nextFocusDown="@+id/grid" />
+
+                <TextView
                     android:id="@+id/btnSettings"
                     style="@style/TopButton"
                     android:text="@string/settings"
@@ -393,6 +408,25 @@
                 android:descendantFocusability="afterDescendants" />
         </FrameLayout>
     </LinearLayout>
+
+    <!-- Floating label overlay shown under whichever top-right icon button currently has focus. -->
+    <TextView
+        android:id="@+id/topTooltip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/itachi_tooltip_bg"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:textColor="#FFF5ECEE"
+        android:textSize="12sp"
+        android:fontFamily="@string/font_medium"
+        android:letterSpacing="0.06"
+        android:singleLine="true"
+        android:alpha="0"
+        android:focusable="false"
+        android:importantForAccessibility="no" />
 
     <!-- The single floating glass highlight that springs between tiles. -->
     <com.gathin.tvhome.GlassView

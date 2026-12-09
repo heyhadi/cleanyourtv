@@ -32,6 +32,23 @@ public final class LauncherSettingsActivity extends Activity {
     private final TextView[] rowChoices = new TextView[4];
     private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
     private final TextView[] dockChoices = new TextView[DOCK_OPACITIES.length];
+    private static final String[] ITACHI_PRESETS = {
+            ItachiTheme.PRESET_OFF, ItachiTheme.PRESET_TSUKUYOMI,
+            ItachiTheme.PRESET_CRIMSON_MOON, ItachiTheme.PRESET_EDITORIAL
+    };
+    private final TextView[] itachiPresetChoices = new TextView[ITACHI_PRESETS.length];
+    private static final String[] EYE_STYLES = {
+            ItachiTheme.EYE_TOMOE, ItachiTheme.EYE_MANGEKYOU, ItachiTheme.EYE_AUTO
+    };
+    private final TextView[] eyeStyleChoices = new TextView[EYE_STYLES.length];
+    private TextView itachiTrackingChoice;
+    private TextView itachiGlowChoice;
+    private TextView itachiDarkTilesChoice;
+    private String itachiPreset;
+    private String itachiEyeStyle;
+    private boolean itachiTracking;
+    private boolean itachiCrimsonGlow;
+    private boolean itachiDarkTiles;
     private TextView wallpaperChoice;
     private TextView animationsChoice;
     private TextView advancedChoice;
@@ -60,6 +77,57 @@ public final class LauncherSettingsActivity extends Activity {
         dockOpacity = config.dockOpacity;
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
+        itachiPreset = ItachiTheme.getPreset(this);
+        itachiEyeStyle = ItachiTheme.getEyeStyle(this);
+        itachiTracking = ItachiTheme.isEyeTracking(this);
+        itachiCrimsonGlow = ItachiTheme.isCrimsonGlow(this);
+        itachiDarkTiles = ItachiTheme.isDarkTiles(this);
+
+        int[] itachiIds = {R.id.itachiOff, R.id.itachiTsukuyomi, R.id.itachiMoon, R.id.itachiEditorial};
+        for (int i = 0; i < itachiIds.length; i++) {
+            final String value = ITACHI_PRESETS[i];
+            itachiPresetChoices[i] = findViewById(itachiIds[i]);
+            itachiPresetChoices[i].setOnClickListener(v -> {
+                if (value.equals(itachiPreset)) return;
+                itachiPreset = value;
+                ItachiTheme.setPreset(this, value);
+                changed();
+                refresh();
+            });
+        }
+        int[] eyeIds = {R.id.eyeTomoe, R.id.eyeMangekyou, R.id.eyeAuto};
+        for (int i = 0; i < eyeIds.length; i++) {
+            final String value = EYE_STYLES[i];
+            eyeStyleChoices[i] = findViewById(eyeIds[i]);
+            eyeStyleChoices[i].setOnClickListener(v -> {
+                if (value.equals(itachiEyeStyle)) return;
+                itachiEyeStyle = value;
+                ItachiTheme.setEyeStyle(this, value);
+                changed();
+                refresh();
+            });
+        }
+        itachiTrackingChoice = findViewById(R.id.itachiTrackingChoice);
+        itachiTrackingChoice.setOnClickListener(v -> {
+            itachiTracking = !itachiTracking;
+            ItachiTheme.setEyeTracking(this, itachiTracking);
+            changed();
+            refresh();
+        });
+        itachiGlowChoice = findViewById(R.id.itachiGlowChoice);
+        itachiGlowChoice.setOnClickListener(v -> {
+            itachiCrimsonGlow = !itachiCrimsonGlow;
+            ItachiTheme.setCrimsonGlow(this, itachiCrimsonGlow);
+            changed();
+            refresh();
+        });
+        itachiDarkTilesChoice = findViewById(R.id.itachiDarkTilesChoice);
+        itachiDarkTilesChoice.setOnClickListener(v -> {
+            itachiDarkTiles = !itachiDarkTiles;
+            ItachiTheme.setDarkTiles(this, itachiDarkTiles);
+            changed();
+            refresh();
+        });
 
         int[] ids = {R.id.columns4, R.id.columns5, R.id.columns6, R.id.columns7};
         for (int i = 0; i < ids.length; i++) {
@@ -158,7 +226,13 @@ public final class LauncherSettingsActivity extends Activity {
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
-        else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+        else {
+            int sel = 0;
+            for (int i = 0; i < ITACHI_PRESETS.length; i++) {
+                if (ITACHI_PRESETS[i].equals(itachiPreset)) sel = i;
+            }
+            itachiPresetChoices[sel].requestFocus();
+        }
     }
 
     private void reverseRow(TextView[] views) {
@@ -277,6 +351,24 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     private void refresh() {
+        boolean itachiOn = !ItachiTheme.PRESET_OFF.equals(itachiPreset);
+        for (int i = 0; i < itachiPresetChoices.length; i++) {
+            itachiPresetChoices[i].setSelected(ITACHI_PRESETS[i].equals(itachiPreset));
+        }
+        for (int i = 0; i < eyeStyleChoices.length; i++) {
+            eyeStyleChoices[i].setSelected(EYE_STYLES[i].equals(itachiEyeStyle));
+            eyeStyleChoices[i].setEnabled(itachiOn);
+            eyeStyleChoices[i].setAlpha(itachiOn ? 1f : 0.45f);
+        }
+        itachiTrackingChoice.setText("Sharingan Eye Tracking: " + (itachiTracking ? "On" : "Off"));
+        itachiTrackingChoice.setEnabled(itachiOn);
+        itachiTrackingChoice.setAlpha(itachiOn ? 1f : 0.45f);
+        itachiGlowChoice.setText("Crimson Focus Glow: " + (itachiCrimsonGlow ? "On" : "Off"));
+        itachiGlowChoice.setEnabled(itachiOn);
+        itachiGlowChoice.setAlpha(itachiOn ? 1f : 0.45f);
+        itachiDarkTilesChoice.setText("Akatsuki Dark App Tiles: " + (itachiDarkTiles ? "On" : "Off"));
+        itachiDarkTilesChoice.setEnabled(itachiOn);
+        itachiDarkTilesChoice.setAlpha(itachiOn ? 1f : 0.45f);
         for (int i = 0; i < columnChoices.length; i++) {
             columnChoices[i].setSelected(columns == i + 4);
         }

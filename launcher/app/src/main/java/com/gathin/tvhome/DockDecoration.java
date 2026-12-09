@@ -34,6 +34,20 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final boolean singleRow;
     /** dock_band_all: in a single row, the band runs behind every app instead of the dock apps only. */
     private final boolean bandAll;
+    /** Follow whichever grid row currently has focus (used by Itachi Crimson Moon medallion dock). */
+    private boolean followFocusRow;
+    private int activeRow = 0;
+
+    void setFollowFocusRow(boolean follow) {
+        this.followFocusRow = follow;
+    }
+
+    boolean setActiveRow(int row) {
+        int next = Math.max(0, row);
+        if (next == activeRow) return false;
+        activeRow = next;
+        return true;
+    }
 
     /**
      * @param translucent the cinematic shelf's band: the artwork and the glow show through it.
@@ -90,10 +104,12 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         if (!bandVisible) return;
         boolean any = false;
         int cardWidth = 0;
+        int rowStart = followFocusRow ? activeRow * dockSize : 0;
+        int rowEnd = followFocusRow ? rowStart + dockSize : dockSize;
         for (int i = 0; i < parent.getChildCount(); i++) {
             View child = parent.getChildAt(i);
             int pos = parent.getChildAdapterPosition(child);
-            if (pos < 0 || (!bandAll && pos >= dockSize)) continue;
+            if (pos < 0 || (!bandAll && (pos < rowStart || pos >= rowEnd))) continue;
             RecyclerView.ViewHolder vh = parent.getChildViewHolder(child);
             View card = vh instanceof AppAdapter.Holder ? ((AppAdapter.Holder) vh).card : child.findViewById(R.id.card);
             if (card == null) continue;

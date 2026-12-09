@@ -78,6 +78,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         int ambient;
         /** uniform_tiles card fill, top and bottom colour; null until sampled from the icon. */
         int[] backdrop;
+        /** Cached custom theme tile background and square fallback icon (avoids per-bind allocation). */
+        Drawable themeBg;
+        Drawable fallbackIcon;
+        boolean fallbackLoaded;
 
         Entry(String label, ComponentName component, Drawable banner, Drawable icon) {
             this(APP, label, component, banner, icon, null, 0);
@@ -216,6 +220,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private final Map<String, String> appLabels, appBanners;
     /** Every app tile is its icon on a card tinted from that icon, never its banner (config.xml, uniform_tiles). */
     private final boolean uniformTiles;
+    /** Built-in Itachi Uchiha dark obsidian & crimson Akatsuki app card styling. */
+    private final boolean itachiDarkTiles;
+    private final String itachiPreset;
     private final List<Entry> items = new ArrayList<>();
 
     AppAdapter(Context ctx, TileListener listener, int dockSize, Config cfg) {
@@ -243,6 +250,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.appLabels = cfg.appLabels;
         this.appBanners = cfg.appBanners;
         this.uniformTiles = cfg.uniformTiles;
+        this.itachiPreset = ItachiTheme.getPreset(ctx);
+        this.itachiDarkTiles = ItachiTheme.isActive(ctx) && ItachiTheme.isDarkTiles(ctx);
         // Tiles keep their identity across reload(), so a focused tile stays on its app instead of
         // its view being rebound to whatever app now sits in that slot.
         setHasStableIds(true);
@@ -461,7 +470,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         // The dock has no labels, unless always_show_names asks for them (DockDecoration then makes room in the band).
         // In a single row every tile is the dock's kind: the big title above names it.
         boolean dockKind = dockRow && (singleRow || position < dockSize);
-        h.name.setVisibility(dockKind && restNameAlpha == 0f ? View.INVISIBLE : View.VISIBLE);
+        h.name.setVisibility((itachiDarkTiles && e.kind == Entry.APP) || (dockKind && restNameAlpha == 0f)
+                ? View.INVISIBLE : View.VISIBLE);
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
         h.name.setAlpha(focused ? 1f : restNameAlpha);
         h.card.setScaleX(focused && animations ? focusScale() : 1f);
@@ -470,25 +480,85 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         h.card.setTranslationZ(focused && advancedEffects ? 8f * ctx.getResources().getDisplayMetrics().density : 0f);
         h.banner.setScaleX(focused && advancedEffects ? 1.035f : 1f);
         h.banner.setScaleY(focused && advancedEffects ? 1.035f : 1f);
-        // A fully opaque banner covers the whole card (centerCrop), so the card's own fill under it is drawn for
-        // nothing on every frame; keep it under banners with transparent parts and under icon tiles.
-        h.card.setBackground(e.banner != null && e.banner.getOpacity() == PixelFormat.OPAQUE ? null : h.cardBackground);
-        if (uniformTiles && e.banner == null) {
-            if (e.backdrop == null) e.backdrop = backdrop(e.icon, ambientColorAt(position));
-            h.card.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, e.backdrop));
-        }
-        if (e.banner != null) {
-            h.banner.setImageDrawable(e.banner);
-            h.banner.setVisibility(View.VISIBLE);
-            h.icon.setVisibility(View.GONE);
-            h.label.setVisibility(View.GONE);
-        } else {
+        if (itachiDarkTiles && e.kind == Entry.APP) {
+            float density = ctx.getResources().getDisplayMetrics().density;
+            int cardW = h.card.getLayoutParams() != null && h.card.getLayoutParams().width > 0
+                    ? h.card.getLayoutParams().width : Math.round(DESIGN_W_DP * density);
+            float r = cornerRadius(cardW, density);
+            boolean customLogo = ItachiAppLogo.hasCustomLogo(e.pkg);
+            boolean isMoon = ItachiTheme.isOrbPreset(itachiPreset);
+            boolean isTsukuyomi = ItachiTheme.PRESET_TSUKUYOMI.equals(itachiPreset);
+            if (e.themeBg == null) {
+                e.themeBg = new ItachiTileDrawable(r, density, itachiPreset, customLogo ? e.pkg : null, e.label);
+            }
+            h.card.setBackground(e.themeBg);
             h.banner.setImageDrawable(null);
             h.banner.setVisibility(View.GONE);
-            h.icon.setImageDrawable(e.icon);
-            h.icon.setVisibility(View.VISIBLE);
-            h.label.setText(e.label);
-            h.label.setVisibility(uniformTiles ? View.GONE : View.VISIBLE);
+            if (customLogo) {
+                h.icon.setImageDrawable(null);
+                h.icon.setVisibility(View.GONE);
+            } else {
+                if (!e.fallbackLoaded) {
+                    e.fallbackLoaded = true;
+                    try {
+                        e.fallbackIcon = ctx.getPackageManager().getApplicationIcon(e.pkg);
+                    } catch (Exception ignored) {
+                        e.fallbackIcon = e.icon;
+                    }
+                }
+                int iconPx = Math.round((isMoon ? 44f : 50f) * density);
+                ViewGroup.LayoutParams ilp = h.icon.getLayoutParams();
+                if (ilp != null && (ilp.width != iconPx || ilp.height != iconPx)) {
+                    ilp.width = iconPx;
+                    ilp.height = iconPx;
+                    h.icon.setLayoutParams(ilp);
+                }
+                h.icon.setImageDrawable(e.fallbackIcon != null ? e.fallbackIcon : (e.icon != null ? e.icon : e.banner));
+                h.icon.setVisibility(View.VISIBLE);
+                if (!h.icon.getClipToOutline()) {
+                    h.icon.setClipToOutline(true);
+                    final float iconRadius = isMoon ? iconPx * 0.5f : 12f * density;
+                    h.icon.setOutlineProvider(new ViewOutlineProvider() {
+                        @Override
+                        public void getOutline(View view, Outline outline) {
+                            outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), iconRadius);
+                        }
+                    });
+                }
+            }
+            if (isTsukuyomi && customLogo) {
+                h.label.setVisibility(View.GONE);
+            } else {
+                h.label.setText(e.label);
+                h.label.setTextColor(0xF5F6ECEE);
+                h.label.setTextSize(isMoon ? 12.5f : 13.5f);
+                h.label.setPadding(
+                        Math.round(8f * density), 0,
+                        Math.round(8f * density), Math.round((isMoon ? 0f : 8f) * density));
+                h.label.setTranslationY(isMoon ? 3f * density : 0f);
+                h.label.setVisibility(View.VISIBLE);
+            }
+        } else {
+            // A fully opaque banner covers the whole card (centerCrop), so the card's own fill under it is drawn for
+            // nothing on every frame; keep it under banners with transparent parts and under icon tiles.
+            h.card.setBackground(e.banner != null && e.banner.getOpacity() == PixelFormat.OPAQUE ? null : h.cardBackground);
+            if (uniformTiles && e.banner == null) {
+                if (e.backdrop == null) e.backdrop = backdrop(e.icon, ambientColorAt(position));
+                h.card.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, e.backdrop));
+            }
+            if (e.banner != null) {
+                h.banner.setImageDrawable(e.banner);
+                h.banner.setVisibility(View.VISIBLE);
+                h.icon.setVisibility(View.GONE);
+                h.label.setVisibility(View.GONE);
+            } else {
+                h.banner.setImageDrawable(null);
+                h.banner.setVisibility(View.GONE);
+                h.icon.setImageDrawable(e.icon);
+                h.icon.setVisibility(View.VISIBLE);
+                h.label.setText(e.label);
+                h.label.setVisibility(uniformTiles ? View.GONE : View.VISIBLE);
+            }
         }
         h.card.setOnClickListener(v -> launch(e));
         h.card.setOnLongClickListener(v -> {
