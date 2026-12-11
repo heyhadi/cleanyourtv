@@ -47,7 +47,39 @@ Switch instantly from the TV remote via the **Sharingan Theme button** in the to
 
 ---
 
-## Build & Install to Android TV
+## Quick Install Using a Coding Agent (Antigravity / Claude Code / Cursor)
+
+You don't have to run Gradle or ADB commands manually — any coding agent with terminal access (**Google Antigravity**, **Claude Code**, **Cursor**, **Codex**, etc.) can connect to your TV, build the APK, install it, and verify the result for you.
+
+### Step 1 — Enable Wireless Debugging on Your Android TV
+1. On your TV, go to **Settings → Device Preferences → About** and click **Build** 7 times until *Developer options* is enabled.
+2. Open **Settings → Device Preferences → Developer options** and turn on **USB debugging** (and **Network / Wireless debugging** if listed).
+3. Note your TV's IP address (**Settings → Network & Internet → your Wi-Fi → IP address**, e.g. `192.168.1.26`).
+
+### Step 2 — Clone & Open This Repo in Your Agent
+```bash
+git clone -b itachi-themes https://github.com/heyhadi/cleanyourtv.git
+cd cleanyourtv
+```
+
+### Step 3 — Paste This Prompt into Antigravity / Claude Code
+
+```text
+Connect to my Android TV at <TV_IP>:5555 via ADB (pause if the TV shows an "Allow debugging?" popup so I can approve it with the remote).
+Then build the release APK in launcher/ (`./gradlew --no-daemon assembleRelease`), install it onto the TV (`adb -s <TV_IP>:5555 install -r launcher/app/build/outputs/apk/release/app-release.apk`), press Home, and take a screenshot to verify the launcher is running cleanly.
+```
+
+> **Want to debloat your TV too?** If you haven't cleaned stock bloatware/ads yet, tell your agent: *"Follow PROMPT.md first to safely back up and debloat my TV, then build and install the launcher from `launcher/`."*
+
+### Step 4 — Customize Further with Your Agent
+Once installed, you can ask Antigravity or Claude Code directly to:
+- **Add custom dark-mode vector logos** for any new apps you install (edit `launcher/app/src/main/java/com/gathin/tvhome/ItachiAppLogo.java`).
+- **Tweak theme presets, eye styles, or colors** (`ItachiTheme.java`, `SharinganEyeView.java`, `ItachiTileDrawable.java`) and re-install in one turn.
+- **Close ADB when finished:** turn off Developer options / Wireless debugging on the TV after you're happy with the setup (port `5555` is plaintext on your local network).
+
+---
+
+## Manual Build & Install to Android TV
 
 Requires **JDK 17**, **Android SDK (API 34)**, and **ADB** (wireless debugging enabled on the TV):
 
