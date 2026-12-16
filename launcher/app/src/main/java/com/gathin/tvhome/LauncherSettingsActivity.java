@@ -32,23 +32,8 @@ public final class LauncherSettingsActivity extends Activity {
     private final TextView[] rowChoices = new TextView[4];
     private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
     private final TextView[] dockChoices = new TextView[DOCK_OPACITIES.length];
-    private static final String[] ITACHI_PRESETS = {
-            ItachiTheme.PRESET_OFF, ItachiTheme.PRESET_TSUKUYOMI,
-            ItachiTheme.PRESET_CRIMSON_MOON, ItachiTheme.PRESET_EDITORIAL
-    };
-    private final TextView[] itachiPresetChoices = new TextView[ITACHI_PRESETS.length];
-    private static final String[] EYE_STYLES = {
-            ItachiTheme.EYE_TOMOE, ItachiTheme.EYE_MANGEKYOU, ItachiTheme.EYE_AUTO
-    };
-    private final TextView[] eyeStyleChoices = new TextView[EYE_STYLES.length];
-    private TextView itachiTrackingChoice;
-    private TextView itachiGlowChoice;
-    private TextView itachiDarkTilesChoice;
-    private String itachiPreset;
-    private String itachiEyeStyle;
-    private boolean itachiTracking;
-    private boolean itachiCrimsonGlow;
-    private boolean itachiDarkTiles;
+    private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
+    private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
     private TextView wallpaperChoice;
     private TextView animationsChoice;
     private TextView advancedChoice;
@@ -57,6 +42,7 @@ public final class LauncherSettingsActivity extends Activity {
     private int columns;
     private int rowsBelowDock;
     private int dockOpacity;
+    private String clockFormat;
     private boolean animations;
     private boolean advancedEffects;
 
@@ -75,59 +61,9 @@ public final class LauncherSettingsActivity extends Activity {
         columns = config.columns;
         rowsBelowDock = config.rowsBelowDock;
         dockOpacity = config.dockOpacity;
+        clockFormat = config.clockFormat;
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
-        itachiPreset = ItachiTheme.getPreset(this);
-        itachiEyeStyle = ItachiTheme.getEyeStyle(this);
-        itachiTracking = ItachiTheme.isEyeTracking(this);
-        itachiCrimsonGlow = ItachiTheme.isCrimsonGlow(this);
-        itachiDarkTiles = ItachiTheme.isDarkTiles(this);
-
-        int[] itachiIds = {R.id.itachiOff, R.id.itachiTsukuyomi, R.id.itachiMoon, R.id.itachiEditorial};
-        for (int i = 0; i < itachiIds.length; i++) {
-            final String value = ITACHI_PRESETS[i];
-            itachiPresetChoices[i] = findViewById(itachiIds[i]);
-            itachiPresetChoices[i].setOnClickListener(v -> {
-                if (value.equals(itachiPreset)) return;
-                itachiPreset = value;
-                ItachiTheme.setPreset(this, value);
-                changed();
-                refresh();
-            });
-        }
-        int[] eyeIds = {R.id.eyeTomoe, R.id.eyeMangekyou, R.id.eyeAuto};
-        for (int i = 0; i < eyeIds.length; i++) {
-            final String value = EYE_STYLES[i];
-            eyeStyleChoices[i] = findViewById(eyeIds[i]);
-            eyeStyleChoices[i].setOnClickListener(v -> {
-                if (value.equals(itachiEyeStyle)) return;
-                itachiEyeStyle = value;
-                ItachiTheme.setEyeStyle(this, value);
-                changed();
-                refresh();
-            });
-        }
-        itachiTrackingChoice = findViewById(R.id.itachiTrackingChoice);
-        itachiTrackingChoice.setOnClickListener(v -> {
-            itachiTracking = !itachiTracking;
-            ItachiTheme.setEyeTracking(this, itachiTracking);
-            changed();
-            refresh();
-        });
-        itachiGlowChoice = findViewById(R.id.itachiGlowChoice);
-        itachiGlowChoice.setOnClickListener(v -> {
-            itachiCrimsonGlow = !itachiCrimsonGlow;
-            ItachiTheme.setCrimsonGlow(this, itachiCrimsonGlow);
-            changed();
-            refresh();
-        });
-        itachiDarkTilesChoice = findViewById(R.id.itachiDarkTilesChoice);
-        itachiDarkTilesChoice.setOnClickListener(v -> {
-            itachiDarkTiles = !itachiDarkTiles;
-            ItachiTheme.setDarkTiles(this, itachiDarkTiles);
-            changed();
-            refresh();
-        });
 
         int[] ids = {R.id.columns4, R.id.columns5, R.id.columns6, R.id.columns7};
         for (int i = 0; i < ids.length; i++) {
@@ -165,6 +101,18 @@ public final class LauncherSettingsActivity extends Activity {
                 refresh();
             });
         }
+        int[] clockIds = {R.id.clockSystem, R.id.clock12, R.id.clock24};
+        for (int i = 0; i < clockIds.length; i++) {
+            final String value = CLOCK_FORMATS[i];
+            clockChoices[i] = findViewById(clockIds[i]);
+            clockChoices[i].setOnClickListener(v -> {
+                if (value.equals(clockFormat)) return;
+                clockFormat = value;
+                choices.edit().putString(Config.CLOCK_FORMAT_KEY, value).apply();
+                changed();
+                refresh();
+            });
+        }
         // Mirror text alignment without globally opting the launcher into RTL. Numeric rows
         // still need explicit ordering in Android's no-supportsRtl compatibility mode.
         if (getResources().getBoolean(R.bool.rtl_menu_bar))
@@ -173,6 +121,7 @@ public final class LauncherSettingsActivity extends Activity {
             reverseRow(columnChoices);
             reverseRow(rowChoices);
             reverseRow(dockChoices);
+            reverseRow(clockChoices);
         }
         wallpaperChoice = findViewById(R.id.wallpaperChoice);
         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
@@ -208,31 +157,24 @@ public final class LauncherSettingsActivity extends Activity {
             if (!hasOnTvChoices()) return;
             choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
                     .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
-                    .remove(Config.DOCK_OPACITY_KEY).remove(OpenOnStart.KEY).commit();
+                    .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY).remove(OpenOnStart.KEY).commit();
             Config current = Config.load(this);
             columns = current.columns;
             rowsBelowDock = current.rowsBelowDock;
             dockOpacity = current.dockOpacity;
+            clockFormat = current.clockFormat;
             animations = current.animations;
             advancedEffects = current.animations && current.advancedEffects;
             changed();
             refresh();
         });
-        findViewById(R.id.defaultHomeChoice).setOnClickListener(v -> {
-            Toast.makeText(this, R.string.home_settings_help, Toast.LENGTH_LONG).show();
-            open(new Intent(Settings.ACTION_HOME_SETTINGS));
-        });
+        findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->
+                open(new Intent(this, HomeSettingsActivity.class)));
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
-        else {
-            int sel = 0;
-            for (int i = 0; i < ITACHI_PRESETS.length; i++) {
-                if (ITACHI_PRESETS[i].equals(itachiPreset)) sel = i;
-            }
-            itachiPresetChoices[sel].requestFocus();
-        }
+        else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
     }
 
     private void reverseRow(TextView[] views) {
@@ -351,24 +293,6 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     private void refresh() {
-        boolean itachiOn = !ItachiTheme.PRESET_OFF.equals(itachiPreset);
-        for (int i = 0; i < itachiPresetChoices.length; i++) {
-            itachiPresetChoices[i].setSelected(ITACHI_PRESETS[i].equals(itachiPreset));
-        }
-        for (int i = 0; i < eyeStyleChoices.length; i++) {
-            eyeStyleChoices[i].setSelected(EYE_STYLES[i].equals(itachiEyeStyle));
-            eyeStyleChoices[i].setEnabled(itachiOn);
-            eyeStyleChoices[i].setAlpha(itachiOn ? 1f : 0.45f);
-        }
-        itachiTrackingChoice.setText("Sharingan Eye Tracking: " + (itachiTracking ? "On" : "Off"));
-        itachiTrackingChoice.setEnabled(itachiOn);
-        itachiTrackingChoice.setAlpha(itachiOn ? 1f : 0.45f);
-        itachiGlowChoice.setText("Crimson Focus Glow: " + (itachiCrimsonGlow ? "On" : "Off"));
-        itachiGlowChoice.setEnabled(itachiOn);
-        itachiGlowChoice.setAlpha(itachiOn ? 1f : 0.45f);
-        itachiDarkTilesChoice.setText("Akatsuki Dark App Tiles: " + (itachiDarkTiles ? "On" : "Off"));
-        itachiDarkTilesChoice.setEnabled(itachiOn);
-        itachiDarkTilesChoice.setAlpha(itachiOn ? 1f : 0.45f);
         for (int i = 0; i < columnChoices.length; i++) {
             columnChoices[i].setSelected(columns == i + 4);
         }
@@ -377,6 +301,9 @@ public final class LauncherSettingsActivity extends Activity {
         }
         for (int i = 0; i < dockChoices.length; i++) {
             dockChoices[i].setSelected(dockOpacity == DOCK_OPACITIES[i]);
+        }
+        for (int i = 0; i < clockChoices.length; i++) {
+            clockChoices[i].setSelected(CLOCK_FORMATS[i].equals(clockFormat));
         }
         animationsChoice.setText(getString(R.string.animations_state,
                 getString(animations ? R.string.on : R.string.off)));
@@ -397,7 +324,7 @@ public final class LauncherSettingsActivity extends Activity {
         return choices.contains("columns") || choices.contains(Config.ROWS_BELOW_DOCK_KEY)
                 || choices.contains("animations") || choices.contains("advanced_effects")
                 || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(Config.DOCK_OPACITY_KEY)
-                || choices.contains(OpenOnStart.KEY);
+                || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(OpenOnStart.KEY);
     }
 
     private void open(Intent intent) {
