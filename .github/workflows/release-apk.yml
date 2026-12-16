@@ -2,17 +2,28 @@ name: Build & Release APK
 
 on:
   push:
+    branches:
+      - main
+      - itachi-themes
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
+      - itachi-themes
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional GitHub Release tag (e.g. v3.0-itachi.1). Leave blank to only upload as workflow artifact.'
+        description: 'Optional GitHub Release tag (e.g. v3.0-itachi.1). Leave blank to update the latest rolling release.'
         required: false
         default: ''
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
@@ -47,12 +58,23 @@ jobs:
         id: pkg
         run: |
           mkdir -p dist
-          if [ "${{ github.event_name }}" = "push" ]; then
+          SHORT_SHA="${GITHUB_SHA::7}"
+          if [ "${{ github.event_name }}" = "push" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
-          elif [ -n "${{ inputs.release_tag }}" ]; then
+            IS_RELEASE="true"
+            IS_ROLLING="false"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
             TAG="${{ inputs.release_tag }}"
+            IS_RELEASE="true"
+            IS_ROLLING="false"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            TAG="pr-${{ github.event.pull_request.number }}-${SHORT_SHA}"
+            IS_RELEASE="false"
+            IS_ROLLING="false"
           else
-            TAG="build-${GITHUB_RUN_NUMBER}"
+            TAG="latest"
+            IS_RELEASE="true"
+            IS_ROLLING="true"
           fi
           APK_NAME="cleanyourtv-itachi-${TAG}.apk"
           cp launcher/app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
@@ -61,6 +83,9 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "size_kb=${SIZE_KB}" >> "$GITHUB_OUTPUT"
+          echo "is_release=${IS_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "is_rolling=${IS_ROLLING}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "Built dist/${APK_NAME} (${SIZE_KB} KB)"
 
       - name: Upload APK artifact
@@ -71,16 +96,19 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' || inputs.release_tag != ''
+        if: steps.pkg.outputs.is_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.pkg.outputs.tag }}"
           APK="dist/${{ steps.pkg.outputs.apk_name }}"
           SIZE_KB="${{ steps.pkg.outputs.size_kb }}"
+          SHA="${{ steps.pkg.outputs.short_sha }}"
+          TITLE="CleanYourTV Itachi Edition (${TAG})"
           NOTES=$(cat <<EOF
-          ## CleanYourTV — Sharingan Eye-Tracking & 6-Theme Edition (${TAG})
+          ## CleanYourTV — Sharingan Eye-Tracking & 6-Theme Edition
 
+          - **Tag:** \`${TAG}\` (commit \`${SHA}\`)
           - **APK:** \`${{ steps.pkg.outputs.apk_name }}\` (${SIZE_KB} KB)
           - **Install via ADB:**
             \`\`\`bash
@@ -91,8 +119,9 @@ jobs:
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "${APK}" dist/SHA256SUMS.txt --clobber
+            gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}"
           else
             gh release create "${TAG}" "${APK}" dist/SHA256SUMS.txt \
-              --title "CleanYourTV Itachi Edition ${TAG}" \
+              --title "${TITLE}" \
               --notes "${NOTES}"
           fi
