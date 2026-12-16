@@ -1,0 +1,98 @@
+name: Build & Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub Release tag (e.g. v3.0-itachi.1). Leave blank to only upload as workflow artifact.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-34 build-tools;34.0.0
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        working-directory: launcher
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease --console=plain
+
+      - name: Package APK and SHA-256 checksum
+        id: pkg
+        run: |
+          mkdir -p dist
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="build-${GITHUB_RUN_NUMBER}"
+          fi
+          APK_NAME="cleanyourtv-itachi-${TAG}.apk"
+          cp launcher/app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
+          (cd dist && sha256sum "${APK_NAME}" > SHA256SUMS.txt)
+          SIZE_KB=$(( $(stat -c %s "dist/${APK_NAME}") / 1024 ))
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "size_kb=${SIZE_KB}" >> "$GITHUB_OUTPUT"
+          echo "Built dist/${APK_NAME} (${SIZE_KB} KB)"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.apk_name }}
+          path: dist/
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.pkg.outputs.tag }}"
+          APK="dist/${{ steps.pkg.outputs.apk_name }}"
+          SIZE_KB="${{ steps.pkg.outputs.size_kb }}"
+          NOTES=$(cat <<EOF
+          ## CleanYourTV — Sharingan Eye-Tracking & 6-Theme Edition (${TAG})
+
+          - **APK:** \`${{ steps.pkg.outputs.apk_name }}\` (${SIZE_KB} KB)
+          - **Install via ADB:**
+            \`\`\`bash
+            adb connect <TV_IP>:5555
+            adb -s <TV_IP>:5555 install -r ${{ steps.pkg.outputs.apk_name }}
+            \`\`\`
+          EOF
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${APK}" dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "${TAG}" "${APK}" dist/SHA256SUMS.txt \
+              --title "CleanYourTV Itachi Edition ${TAG}" \
+              --notes "${NOTES}"
+          fi
