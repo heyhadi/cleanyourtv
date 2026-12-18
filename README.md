@@ -1,6 +1,6 @@
-# CleanYourTV — Sharingan Eye-Tracking & Custom Theme Edition
+# CleanYourTV — Sharingan Eye-Tracking & 12-Theme Anime Edition
 
-A custom fork of [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) featuring **real-time focus-tracking Itachi Uchiha Sharingan eyes**, **6 completely distinct visual UI themes** (each with its own card/orb geometry, clock layout, dock style, and top-bar shape), **custom dark-mode vector app logos**, and an **instant on-TV theme switcher** — built in plain Java/Android Canvas with zero-allocation 60fps rendering (~64 MB PSS on Android TV).
+A custom fork of [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) featuring **real-time focus-tracking Itachi Uchiha Sharingan eyes**, **12 completely distinct visual UI themes** (9 anime + 3 scenic, each with its own card/orb geometry, clock layout, dock style, and top-bar shape), **custom dark-mode vector app logos**, an **on-TV Keep-as-Home helper**, and an **instant on-TV theme switcher** — built in plain Java/Android Canvas with zero-allocation 60fps rendering (~64 MB PSS on Android TV).
 
 ---
 
@@ -9,6 +9,18 @@ A custom fork of [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv)
 | Itachi: Tsukuyomi *(Sharp Obsidian Cards)* | Itachi: Crimson Moon *(Circular Medallion Orbs)* |
 |---|---|
 | ![Tsukuyomi on TV](docs/showcase/tsukuyomi.jpg) | ![Crimson Moon on TV](docs/showcase/crimson_moon.jpg) |
+
+| Gojo: Six Eyes *(Ice-Cyan Frosted Glass)* | Sukuna: Cursed Train *(Ember Sharp Cards)* |
+|---|---|
+| ![Gojo on TV](docs/showcase/gojo.jpg) | ![Sukuna on TV](docs/showcase/sukuna.jpg) |
+
+| Solo Leveling: Shadow *(Centered Clock & Violet Orbs)* | Edgerunners: Moon *(Centered Clock & Cyber Orbs)* |
+|---|---|
+| ![Solo Leveling on TV](docs/showcase/shadow_monarch.jpg) | ![Edgerunners on TV](docs/showcase/edgerunners.jpg) |
+
+| Hashira: Dawn *(Editorial Amber Left-Spine)* | Midnight Bridge *(Anime Lo-Fi)* |
+|---|---|
+| ![Hashira on TV](docs/showcase/hashira.jpg) | ![Midnight Bridge on TV](docs/showcase/midnight.jpg) |
 
 | Autumn Mirror *(Centered Clock & Gold Orbs)* | On-TV Launcher Settings |
 |---|---|
@@ -27,15 +39,21 @@ A custom fork of [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv)
 - **Natural Idle Blink:** Subtle eyelid blink animation when idle on Home.
 - **Zero Per-Frame Allocations:** Cached radial gradients and hardware-friendly Canvas drawing; automatically stops animation callbacks when settled or when a non-Itachi theme is selected (`0%` idle CPU).
 
-### 2. 6 Distinct Visual Themes (Not Just Wallpaper Swaps)
+### 2. 12 Distinct Visual Themes (Not Just Wallpaper Swaps)
 
-Switch instantly from the TV remote via the **Sharingan Theme button** in the top-right corner:
+Switch instantly from the TV remote via the **Sharingan Theme button** in the top-right corner (or **Launcher Settings → Theme**):
 
 | Theme | Card / Icon Geometry | Layout & Header | Top-Bar Buttons |
 |---|---|---|---|
 | **Itachi: Tsukuyomi** | Sharp obsidian cards (`10dp`), horizontal logo + label, Akatsuki cloud watermark | 5 columns, dockless, `UCHIHA` crimson header & divider | Thin obsidian circles |
 | **Itachi: Crimson Moon** | **6 circular medallion orbs** with double silver-crimson ring & circular moon-halo focus | 6 columns, **row-following frosted glass dock**, date stacked under clock | Frosted crimson circles |
 | **Itachi: Akatsuki Editorial** | Matte charcoal cards (`16dp`) with left crimson magazine spine & crimson focus tint | 5 columns, dockless, **large left Hero Title** with crimson vertical bar | Rounded-square **squircles** |
+| **Gojo: Six Eyes** | Frosted glacier glass cards (`20dp`) with ice-cyan glow halo | 5 columns, dockless, `JUJUTSU KAISEN` cyan header & divider | Frosted cyan circles |
+| **Sukuna: Cursed Train** | Sharp obsidian cards (`10dp`), horizontal logo + label, ember-coral top bar | 5 columns, dockless, `KING OF CURSES` coral header & divider | Thin ember circles |
+| **Solo Leveling: Shadow** | **6 circular violet-blue medallion orbs** with glowing orbital halo | 6 columns, **row-following frosted dock**, **centered giant clock**, `ARISE` | **Unified frosted violet capsule** |
+| **Hashira: Dawn** | Matte charcoal cards (`16dp`) with amber-gold left spine & focus tint | 5 columns, dockless, **large left Hero Title**, `DEMON SLAYER` | Gold-amber **squircles** |
+| **Edgerunners: Moon** | **6 circular neon-yellow medallion orbs** with cyber halo | 6 columns, **row-following frosted dock**, **centered giant clock**, `NIGHT CITY` | **Unified frosted neon capsule** |
+| **Midnight Bridge** | Dark indigo cards (`12dp`) with bottom periwinkle-blue accent bar | 5 columns, **large left Hero Title**, `MIDNIGHT LO-FI`, anime bridge art | Periwinkle **squircles** |
 | **Abisko Aurora** | Frosted glacier glass cards (`20dp`) with emerald aurora glow halo | 5 columns, dockless, real Abisko Northern Lights photography | Frosted emerald circles |
 | **Golden Dusk** | Dark-espresso cards (`12dp`) with brushed champagne-gold hairline & bottom accent bar | 5 columns, **large left Hero Title** with gold vertical bar, Stockholm dusk photography | Gold-rimmed **squircles** |
 | **Autumn Mirror** | **6 circular amber-gold glass orbs** with golden circular focus halo | 6 columns, **row-following frosted glass dock**, **centered giant clock**, autumn lake reflection | **Unified frosted glass capsule** |

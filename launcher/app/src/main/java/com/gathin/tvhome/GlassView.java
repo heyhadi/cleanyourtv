@@ -85,9 +85,13 @@ public class GlassView extends View {
     }
 
     void setEditorialTint(boolean enabled) {
+        setEditorialTint(enabled, 0xFFE50914);
+    }
+
+    void setEditorialTint(boolean enabled, int accentArgb) {
         editorialTint = enabled;
         tintPaint.setStyle(Paint.Style.FILL);
-        tintPaint.setColor(0x28E50914);
+        tintPaint.setColor(ItachiTheme.withAlpha(accentArgb, 0x26));
         invalidate();
     }
 

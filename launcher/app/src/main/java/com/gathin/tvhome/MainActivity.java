@@ -498,9 +498,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         settingsKeyPanel = cfg.settingsKeyPanel;
         settingsKeyClearTask = cfg.settingsKeyClearTask;
         itachiPreset = ItachiTheme.getPreset(this);
+        ItachiTheme.PresetSpec activeSpec = ItachiTheme.specFor(itachiPreset);
         boolean hasCustomCols = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE).contains("columns");
-        if (ItachiTheme.isActive(this) && !hasCustomCols) {
-            COLUMNS = ItachiTheme.isOrbPreset(itachiPreset) ? 6 : 5;
+        if (activeSpec != null && !hasCustomCols) {
+            COLUMNS = activeSpec.columns();
         } else {
             COLUMNS = cfg.columns;
         }
@@ -550,7 +551,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         glass = findViewById(R.id.glass);
         boolean itachiDark = itachiActive && ItachiTheme.isDarkTiles(this);
         glass.setOrbMode(itachiDark && ItachiTheme.isOrbPreset(itachiPreset));
-        glass.setEditorialTint(itachiDark && ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset));
+        boolean isSpine = activeSpec != null && activeSpec.cardStyle == ItachiTheme.CARD_SPINE;
+        glass.setEditorialTint(itachiDark && isSpine, activeSpec != null ? activeSpec.accentColor : ItachiTheme.CRIMSON_ACCENT);
         glass.setStyle(itachiCrimsonGlow ? Config.GLASS_HALO : cfg.glassStyle);
         if (itachiCrimsonGlow) glass.setAccent(ItachiTheme.accentColor(itachiPreset));
         else if (festive) glass.setAccent(festival.accentColor());
@@ -1970,14 +1972,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             lp.height = (int) h;
             glass.setLayoutParams(lp);
             // GlassView draws its slab inset by pad, i.e. exactly over the zoomed tile: same corners as the tile.
-            float baseRadius = (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_TSUKUYOMI.equals(itachiPreset))
-                    ? 10f * density
-                    : (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_GOLDEN_DUSK.equals(itachiPreset))
-                    ? 12f * density
-                    : (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset))
-                    ? 16f * density
-                    : (itachiActive && ItachiTheme.isDarkTiles(this) && ItachiTheme.PRESET_AURORA.equals(itachiPreset))
-                    ? 20f * density
+            ItachiTheme.PresetSpec glassSpec = ItachiTheme.specFor(itachiPreset);
+            float baseRadius = (itachiActive && ItachiTheme.isDarkTiles(this) && glassSpec != null)
+                    ? glassSpec.cardRadiusDp() * density
                     : AppAdapter.cornerRadius(card.getWidth(), density);
             glass.setRadius(baseRadius * scale);
         }
@@ -2918,25 +2915,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             greeting.setText(festiveGreeting);
             greeting.setTextColor(liftTowardsWhite(festival.accentColor(), 0.25f));
         } else if (itachiActive) {
-            String base = greetingName.isEmpty() ? getString(res)
-                    : getString(R.string.greeting_with_name, getString(res), greetingName);
-            if (ItachiTheme.PRESET_CRIMSON_MOON.equals(itachiPreset)) {
-                greeting.setText("TSUKUYOMI");
-                greeting.setTextColor(0xE6FF4D58);
-            } else if (ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset)) {
+            ItachiTheme.PresetSpec spec = ItachiTheme.specFor(itachiPreset);
+            if (spec == null || spec.greetingTag == null || spec.greetingTag.isEmpty()) {
                 greeting.setVisibility(View.GONE);
-            } else if (ItachiTheme.PRESET_AURORA.equals(itachiPreset)) {
-                greeting.setText("ABISKO AURORA  \u00B7  " + base);
-                greeting.setTextColor(0xF07AF5B8);
-            } else if (ItachiTheme.PRESET_GOLDEN_DUSK.equals(itachiPreset)) {
-                greeting.setText("GOLDEN DUSK  \u00B7  " + base);
-                greeting.setTextColor(0xF0F2CE74);
-            } else if (ItachiTheme.PRESET_AUTUMN_MIRROR.equals(itachiPreset)) {
-                greeting.setText("AUTUMN MIRROR");
-                greeting.setTextColor(0xF0F5D28A);
             } else {
-                greeting.setText("UCHIHA  \u00B7  " + base);
-                greeting.setTextColor(0xE6FF3B47);
+                String base = greetingName.isEmpty() ? getString(res)
+                        : getString(R.string.greeting_with_name, getString(res), greetingName);
+                greeting.setText(spec.greetingOnly ? spec.greetingTag : (spec.greetingTag + "  \u00B7  " + base));
+                greeting.setTextColor(ItachiTheme.withAlpha(ItachiTheme.blend(spec.accentColor, 0xFFFFFFFF, 0.25f), 0xF0));
             }
         } else {
             greeting.setText(greetingName.isEmpty() ? getString(res)
@@ -3487,19 +3473,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void applyItachiUiSkin() {
-        boolean isMoon = ItachiTheme.PRESET_CRIMSON_MOON.equals(itachiPreset);
-        boolean isEditorial = ItachiTheme.PRESET_EDITORIAL.equals(itachiPreset);
-        boolean isAurora = ItachiTheme.PRESET_AURORA.equals(itachiPreset);
-        boolean isGolden = ItachiTheme.PRESET_GOLDEN_DUSK.equals(itachiPreset);
-        boolean isAutumn = ItachiTheme.PRESET_AUTUMN_MIRROR.equals(itachiPreset);
+        ItachiTheme.PresetSpec spec = ItachiTheme.specFor(itachiPreset);
+        if (spec == null) return;
+
+        int accent = spec.accentColor;
+        int softAccent = ItachiTheme.withAlpha(ItachiTheme.blend(accent, 0xFFFFFFFF, 0.28f), 0xE6);
+        int softDate = ItachiTheme.withAlpha(ItachiTheme.blend(accent, 0xFFFFFFFF, 0.85f), 0xD9);
 
         View divider = findViewById(R.id.clockDivider);
         TextView clockView = findViewById(R.id.clock);
         TextView dateView = findViewById(R.id.date);
         TextView ampmView = findViewById(R.id.ampm);
 
-        if (isMoon || isEditorial || isGolden || isAutumn) {
-            // Stack the date cleanly below the clock
+        if (spec.clockLayout == ItachiTheme.CLOCK_STACKED || spec.clockLayout == ItachiTheme.CLOCK_CENTERED) {
+            boolean centered = spec.clockLayout == ItachiTheme.CLOCK_CENTERED;
             if (divider != null) divider.setVisibility(View.GONE);
             if (dateView != null && dateView.getParent() instanceof ViewGroup) {
                 ViewGroup oldParent = (ViewGroup) dateView.getParent();
@@ -3509,12 +3496,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     dlp.topMargin = Math.round(4f * density);
-                    dlp.setMarginStart(Math.round(isAutumn ? 0f : 4f * density));
+                    dlp.setMarginStart(Math.round(centered ? 0f : 4f * density));
                     leftBlock.addView(dateView, dlp);
                 }
             }
-            if (isAutumn) {
-                // Architectural CENTERED giant clock in the upper-center of the screen!
+            if (centered) {
                 LinearLayout leftBlock = findViewById(R.id.leftBlock);
                 if (leftBlock != null) {
                     RelativeLayout.LayoutParams llp = (RelativeLayout.LayoutParams) leftBlock.getLayoutParams();
@@ -3528,7 +3514,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     if (greeting != null) greeting.setGravity(Gravity.CENTER_HORIZONTAL);
                     if (dateView != null) {
                         dateView.setGravity(Gravity.CENTER_HORIZONTAL);
-                        dateView.setTextColor(0xE6F7EFE0);
+                        dateView.setTextColor(softDate);
                     }
                     if (clockView != null) {
                         clockView.setTextSize(78f);
@@ -3542,61 +3528,80 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     }
                     if (ampmView != null) ampmView.setVisibility(View.GONE);
                 }
-                LinearLayout topBar = findViewById(R.id.topButtons);
-                if (topBar != null) {
-                    RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) topBar.getLayoutParams();
-                    tlp.removeRule(RelativeLayout.ALIGN_BOTTOM);
-                    tlp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-                    tlp.topMargin = Math.round(6f * density);
-                    topBar.setLayoutParams(tlp);
-                    topBar.setBackgroundResource(R.drawable.theme_capsule_autumn_bg);
-                    int pH = Math.round(6f * density);
-                    int pV = Math.round(4f * density);
-                    topBar.setPadding(pH, pV, pH, pV);
-                }
-            } else if (isMoon) {
-                if (clockView != null) clockView.setTextColor(0xFFF9EFE6);
-                if (ampmView != null) ampmView.setTextColor(0xCCFF6B74);
-                if (dateView != null) dateView.setTextColor(0xCCF2DDD4);
-            } else if (isGolden) {
-                if (clockView != null) clockView.setTextColor(0xFFFDF8EE);
-                if (ampmView != null) ampmView.setTextColor(0xE6F2CE74);
-                if (dateView != null) dateView.setTextColor(0xD9F2E8D5);
-                addHeroAccentBar(ItachiTheme.GOLD_ACCENT);
             } else {
-                if (clockView != null) clockView.setTextColor(0xFFFFFFFF);
-                if (ampmView != null) ampmView.setTextColor(0xB3FFFFFF);
-                if (dateView != null) dateView.setTextColor(0xB3D8D8E0);
-                addHeroAccentBar(ItachiTheme.CRIMSON_ACCENT);
+                if (clockView != null) clockView.setTextColor(0xFFFDF8F2);
+                if (ampmView != null) ampmView.setTextColor(softAccent);
+                if (dateView != null) dateView.setTextColor(softDate);
+                if (spec.heroTitle) addHeroAccentBar(accent);
             }
         } else {
-            int accent = ItachiTheme.accentColor(itachiPreset);
             if (divider != null) {
                 divider.setBackgroundColor(accent);
                 ViewGroup.LayoutParams lp = divider.getLayoutParams();
                 lp.width = Math.max(2, Math.round(2f * density));
                 divider.setLayoutParams(lp);
             }
-            if (dateView != null) dateView.setTextColor(isAurora ? 0xE6E6F9F2 : 0xD9F0E6E8);
-            if (ampmView != null) ampmView.setTextColor(isAurora ? 0xE67AF5B8 : 0xCCFF4D58);
+            if (dateView != null) dateView.setTextColor(softDate);
+            if (ampmView != null) ampmView.setTextColor(softAccent);
         }
 
-        int pillBg = isMoon ? R.drawable.itachi_pill_moon_bg
-                : isEditorial ? R.drawable.itachi_pill_editorial_bg
-                : isAurora ? R.drawable.theme_pill_aurora_bg
-                : isGolden ? R.drawable.theme_pill_gold_bg
-                : isAutumn ? R.drawable.theme_pill_autumn_bg
-                : R.drawable.itachi_pill_bg;
+        if (spec.pillStyle == ItachiTheme.PILL_CAPSULE) {
+            LinearLayout topBar = findViewById(R.id.topButtons);
+            if (topBar != null) {
+                RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) topBar.getLayoutParams();
+                tlp.removeRule(RelativeLayout.ALIGN_BOTTOM);
+                tlp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+                tlp.topMargin = Math.round(6f * density);
+                topBar.setLayoutParams(tlp);
+                android.graphics.drawable.GradientDrawable cap = new android.graphics.drawable.GradientDrawable();
+                cap.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                cap.setCornerRadius(999f * density);
+                cap.setColor(ItachiTheme.withAlpha(ItachiTheme.blend(0xFF0E0E12, accent, 0.08f), 0xA8));
+                cap.setStroke(Math.max(1, Math.round(1.2f * density)), ItachiTheme.withAlpha(accent, 0x70));
+                topBar.setBackground(cap);
+                int pH = Math.round(6f * density);
+                int pV = Math.round(4f * density);
+                topBar.setPadding(pH, pV, pH, pV);
+            }
+        }
+
         android.content.res.ColorStateList iconTint = getColorStateList(R.color.itachi_pill_icon);
         View[] pills = {btnInputs, btnWifi, findViewById(R.id.btnTheme), findViewById(R.id.btnSettings), btnReorder, btnLibraryTop};
         for (View p : pills) {
             if (p == null) continue;
-            p.setBackgroundResource(pillBg);
+            p.setBackground(makeThemePillDrawable(spec));
             if (p instanceof TextView) {
                 ((TextView) p).setCompoundDrawableTintList(iconTint);
                 ((TextView) p).setTextColor(iconTint);
             }
         }
+    }
+
+    private android.graphics.drawable.Drawable makeThemePillDrawable(ItachiTheme.PresetSpec spec) {
+        int accent = spec.accentColor;
+        int shape = spec.pillStyle == ItachiTheme.PILL_SQUIRCLE
+                ? android.graphics.drawable.GradientDrawable.RECTANGLE
+                : android.graphics.drawable.GradientDrawable.OVAL;
+        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
+        focused.setShape(shape);
+        if (shape == android.graphics.drawable.GradientDrawable.RECTANGLE) focused.setCornerRadius(10f * density);
+        focused.setColor(ItachiTheme.withAlpha(accent, 0xFF));
+        focused.setStroke(Math.max(2, Math.round(2f * density)), ItachiTheme.blend(accent, 0xFFFFFFFF, 0.50f));
+
+        android.graphics.drawable.GradientDrawable rest = new android.graphics.drawable.GradientDrawable();
+        rest.setShape(shape);
+        if (shape == android.graphics.drawable.GradientDrawable.RECTANGLE) rest.setCornerRadius(10f * density);
+        if (spec.pillStyle == ItachiTheme.PILL_CAPSULE) {
+            rest.setColor(0x00000000);
+        } else {
+            rest.setColor(ItachiTheme.withAlpha(ItachiTheme.blend(0xFF100E12, accent, 0.14f), 0xB8));
+            rest.setStroke(Math.max(1, Math.round(1.3f * density)), ItachiTheme.withAlpha(accent, 0x7A));
+        }
+
+        android.graphics.drawable.StateListDrawable list = new android.graphics.drawable.StateListDrawable();
+        list.addState(new int[]{android.R.attr.state_focused}, focused);
+        list.addState(new int[]{}, rest);
+        return list;
     }
 
     private void addHeroAccentBar(int color) {
@@ -3647,28 +3652,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void showItachiThemePicker() {
         String current = ItachiTheme.getPreset(this);
-        final String[] values = {
-                ItachiTheme.PRESET_TSUKUYOMI,
-                ItachiTheme.PRESET_CRIMSON_MOON,
-                ItachiTheme.PRESET_EDITORIAL,
-                ItachiTheme.PRESET_AURORA,
-                ItachiTheme.PRESET_GOLDEN_DUSK,
-                ItachiTheme.PRESET_AUTUMN_MIRROR,
-                ItachiTheme.PRESET_OFF,
-                "settings"
-        };
-        String[] labels = {
-                (ItachiTheme.PRESET_TSUKUYOMI.equals(current) ? "\u2713  " : "     ") + "Itachi: Tsukuyomi (Sharp Cards)",
-                (ItachiTheme.PRESET_CRIMSON_MOON.equals(current) ? "\u2713  " : "     ") + "Itachi: Crimson Moon (Orbs)",
-                (ItachiTheme.PRESET_EDITORIAL.equals(current) ? "\u2713  " : "     ") + "Itachi: Akatsuki Editorial",
-                (ItachiTheme.PRESET_AURORA.equals(current) ? "\u2713  " : "     ") + "Abisko Aurora (Glacier Glass)",
-                (ItachiTheme.PRESET_GOLDEN_DUSK.equals(current) ? "\u2713  " : "     ") + "Golden Dusk (Champagne Gold)",
-                (ItachiTheme.PRESET_AUTUMN_MIRROR.equals(current) ? "\u2713  " : "     ") + "Autumn Mirror (Centered Clock)",
-                (ItachiTheme.PRESET_OFF.equals(current) ? "\u2713  " : "     ") + "Default Theme (Off)",
-                "     Theme & Eye Settings..."
-        };
+        ItachiTheme.PresetSpec[] specs = ItachiTheme.allSpecs();
+        int total = specs.length + 2;
+        final String[] values = new String[total];
+        final String[] labels = new String[total];
+        for (int i = 0; i < specs.length; i++) {
+            values[i] = specs[i].id;
+            labels[i] = (specs[i].id.equals(current) ? "\u2713  " : "     ") + specs[i].displayName;
+        }
+        values[specs.length] = ItachiTheme.PRESET_OFF;
+        labels[specs.length] = (ItachiTheme.PRESET_OFF.equals(current) ? "\u2713  " : "     ") + "Default Theme (Off)";
+        values[specs.length + 1] = "settings";
+        labels[specs.length + 1] = "     Theme & Eye Settings...";
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Switch Theme")
+                .setTitle("Switch Theme (" + specs.length + " built-in)")
                 .setItems(labels, (dialog, which) -> {
                     String picked = values[which];
                     if ("settings".equals(picked)) {

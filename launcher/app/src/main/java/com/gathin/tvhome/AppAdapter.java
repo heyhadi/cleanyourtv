@@ -510,7 +510,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             float r = cornerRadius(cardW, density);
             boolean customLogo = ItachiAppLogo.hasCustomLogo(e.pkg);
             boolean isMoon = ItachiTheme.isOrbPreset(itachiPreset);
-            boolean isTsukuyomi = ItachiTheme.PRESET_TSUKUYOMI.equals(itachiPreset);
+            ItachiTheme.PresetSpec themeSpec = ItachiTheme.specFor(itachiPreset);
+            boolean isSharpHorizontal = themeSpec != null && themeSpec.cardStyle == ItachiTheme.CARD_SHARP;
             if (e.themeBg == null) {
                 e.themeBg = new ItachiTileDrawable(r, density, itachiPreset, customLogo ? e.pkg : null, e.label);
             }
@@ -549,7 +550,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     });
                 }
             }
-            if (isTsukuyomi && customLogo) {
+            if (isSharpHorizontal && customLogo) {
                 h.label.setVisibility(View.GONE);
             } else {
                 h.label.setText(e.label);
