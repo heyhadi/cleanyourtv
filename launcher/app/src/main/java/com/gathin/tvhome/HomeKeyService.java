@@ -141,6 +141,12 @@ public class HomeKeyService extends AccessibilityService {
         else service.disarmStandbyExit();
     }
 
+    /** Re-applies config & Keep-as-Home prefs while the service is already bound. */
+    static void reloadIfRunning() {
+        HomeKeyService service = running;
+        if (service != null) service.loadConfig();
+    }
+
     @Override
     public void onDestroy() {
         if (running == this) running = null;
@@ -203,18 +209,23 @@ public class HomeKeyService extends AccessibilityService {
         consumeVolumeKeys = config.consumeVolumeKeys;
         appKeys = RemoteKeys.parseAppKeys(config.appKeys);
         appScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
-        RemoteKeys.applyKeyFilter(this, config.keyFilter);
-        homeLongPressHome = config.homeLongPressHome;
+        boolean keepAsHome = ItachiTheme.isKeepAsHome(this);
+        boolean effectiveKeyFilter = config.keyFilter || keepAsHome;
+        RemoteKeys.applyKeyFilter(this, effectiveKeyFilter);
+        homeLongPressHome = config.homeLongPressHome || keepAsHome;
         frontAppKeys = RemoteKeys.parseFrontAppKeys(config.appKeys);
         frontAppScancodes = RemoteKeys.parseFrontAppScancodes(config.appKeys);
         boolean watchFront = !frontAppKeys.isEmpty() || !frontAppScancodes.isEmpty();
         stockHome.clear();
-        stockHomePackage = config.stockHomeRedirect;
-        if (!config.stockHomeRedirect.isEmpty()) {
+        String effectiveStockHome = !config.stockHomeRedirect.isEmpty()
+                ? config.stockHomeRedirect
+                : (keepAsHome ? ItachiTheme.detectStockHomePackage(this) : "");
+        stockHomePackage = effectiveStockHome;
+        if (!effectiveStockHome.isEmpty()) {
             // Coocaa OS declares its home under HOME.CC / HOME.CC_MAIN and never under CATEGORY_HOME, so a
             // CATEGORY_HOME-only lookup comes back empty and the whole redirect silently does nothing (#1351).
             for (String category : STOCK_HOME_CATEGORIES) {
-                Intent home = new Intent(Intent.ACTION_MAIN).addCategory(category).setPackage(config.stockHomeRedirect);
+                Intent home = new Intent(Intent.ACTION_MAIN).addCategory(category).setPackage(effectiveStockHome);
                 for (ResolveInfo ri : getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
                     stockHome.add(ri.activityInfo.name);
                 }
@@ -227,7 +238,7 @@ public class HomeKeyService extends AccessibilityService {
             String bootHome = bootHomeActivity(
                     systemProperty("persist.service.homepage.pkg"),
                     systemProperty("persist.service.homepage.cls"),
-                    config.stockHomeRedirect);
+                    effectiveStockHome);
             if (!bootHome.isEmpty()) stockHome.add(bootHome);
         }
         // power_on_home, off by default. Not with boot_to_live_tv, or with Live TV picked as the Open on start app:
@@ -246,12 +257,14 @@ public class HomeKeyService extends AccessibilityService {
         }
         // home_key_service.xml subscribes to no events, so the redirects ask for window changes only when one is on.
         AccessibilityServiceInfo info = getServiceInfo();
-        if (info != null && (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront)) {
-            info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+        if (info != null && (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront || effectiveKeyFilter)) {
+            if (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront) {
+                info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+            }
             // setServiceInfo() rewrites flags and drops the XML's flagRequestFilterKeyEvents, so a
             // key_filter build that also uses a window-watching redirect loses key filtering (gear/app
             // keys stop reaching the helper). Re-assert the filter flag here when key_filter is on.
-            if (config.keyFilter) info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+            if (effectiveKeyFilter) info.flags |= AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
             setServiceInfo(info);
         }
         if (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty()) probeAtBoot();

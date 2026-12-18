@@ -1,7 +1,12 @@
 package com.gathin.tvhome;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.provider.Settings;
+import android.text.TextUtils;
 
 /**
  * Preferences and calibrated eye-socket geometry for the built-in Itachi Uchiha Sharingan theme.
@@ -13,6 +18,7 @@ final class ItachiTheme {
     private static final String KEY_TRACKING = "eye_tracking";
     private static final String KEY_CRIMSON_GLOW = "crimson_glow";
     private static final String KEY_DARK_TILES = "dark_tiles";
+    private static final String KEY_KEEP_AS_HOME = "keep_as_home";
 
     static final String PRESET_OFF = "off";
     static final String PRESET_TSUKUYOMI = "tsukuyomi";
@@ -146,6 +152,42 @@ final class ItachiTheme {
 
     static void setDarkTiles(Context ctx, boolean enabled) {
         prefs(ctx).edit().putBoolean(KEY_DARK_TILES, enabled).apply();
+    }
+
+    static boolean isKeepAsHome(Context ctx) {
+        return prefs(ctx).getBoolean(KEY_KEEP_AS_HOME, false);
+    }
+
+    static void setKeepAsHome(Context ctx, boolean enabled) {
+        prefs(ctx).edit().putBoolean(KEY_KEEP_AS_HOME, enabled).apply();
+    }
+
+    static boolean isHomeServiceActive(Context ctx) {
+        if (HomeKeyService.running != null) return true;
+        try {
+            String enabled = Settings.Secure.getString(
+                    ctx.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (TextUtils.isEmpty(enabled)) return false;
+            String pkg = ctx.getPackageName();
+            return enabled.contains(pkg + "/.HomeKeyService")
+                    || enabled.contains(pkg + "/" + HomeKeyService.class.getName());
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static String detectStockHomePackage(Context ctx) {
+        String own = ctx.getPackageName();
+        PackageManager pm = ctx.getPackageManager();
+        for (String category : HomeKeyService.STOCK_HOME_CATEGORIES) {
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(category);
+            for (ResolveInfo ri : pm.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY)) {
+                if (ri.activityInfo == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                if (!own.equals(pkg) && !"android".equals(pkg)) return pkg;
+            }
+        }
+        return "";
     }
 
     static boolean isActive(Context ctx) {

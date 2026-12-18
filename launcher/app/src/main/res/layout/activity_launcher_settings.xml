@@ -219,6 +219,24 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/keepAsHomeChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="14dp" />
+
+        <TextView
+            android:id="@+id/accessibilityChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="10dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:text="If pressing Home still returns to your TV's stock launcher, turn Keep as Home On and enable Clean Your TV in Accessibility settings (or disable the stock launcher via ADB)."
+            android:textColor="#FFACB8C1"
+            android:textSize="14sp" />
+
+        <TextView
             android:id="@+id/tvSettingsChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="18dp"

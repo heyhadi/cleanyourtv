@@ -44,11 +44,14 @@ public final class LauncherSettingsActivity extends Activity {
     private TextView itachiTrackingChoice;
     private TextView itachiGlowChoice;
     private TextView itachiDarkTilesChoice;
+    private TextView keepAsHomeChoice;
+    private TextView accessibilityChoice;
     private String itachiPreset;
     private String itachiEyeStyle;
     private boolean itachiTracking;
     private boolean itachiCrimsonGlow;
     private boolean itachiDarkTiles;
+    private boolean keepAsHome;
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
     private TextView wallpaperChoice;
@@ -86,6 +89,7 @@ public final class LauncherSettingsActivity extends Activity {
         itachiTracking = ItachiTheme.isEyeTracking(this);
         itachiCrimsonGlow = ItachiTheme.isCrimsonGlow(this);
         itachiDarkTiles = ItachiTheme.isDarkTiles(this);
+        keepAsHome = ItachiTheme.isKeepAsHome(this);
 
         int[] itachiIds = {R.id.itachiOff, R.id.itachiTsukuyomi, R.id.itachiMoon, R.id.itachiEditorial};
         for (int i = 0; i < itachiIds.length; i++) {
@@ -238,6 +242,24 @@ public final class LauncherSettingsActivity extends Activity {
         });
         findViewById(R.id.defaultHomeChoice).setOnClickListener(v ->
                 open(new Intent(this, HomeSettingsActivity.class)));
+        keepAsHomeChoice = findViewById(R.id.keepAsHomeChoice);
+        keepAsHomeChoice.setOnClickListener(v -> {
+            keepAsHome = !keepAsHome;
+            ItachiTheme.setKeepAsHome(this, keepAsHome);
+            HomeKeyService.reloadIfRunning();
+            changed();
+            refresh();
+            if (keepAsHome && !ItachiTheme.isHomeServiceActive(this)) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Enable Accessibility Helper")
+                        .setMessage("To intercept the Home button and redirect away from the stock launcher without ADB, enable Clean Your TV in Accessibility settings.")
+                        .setPositiveButton("Open Accessibility", (d, w) -> openAccessibilitySettings())
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            }
+        });
+        accessibilityChoice = findViewById(R.id.accessibilityChoice);
+        accessibilityChoice.setOnClickListener(v -> openAccessibilitySettings());
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
@@ -249,6 +271,17 @@ public final class LauncherSettingsActivity extends Activity {
             }
             itachiPresetChoices[sel].requestFocus();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (keepAsHomeChoice != null) refresh();
+    }
+
+    private void openAccessibilitySettings() {
+        Toast.makeText(this, "Select Clean Your TV (HomeKeyService) and turn it On", Toast.LENGTH_LONG).show();
+        open(SystemSettings.intent(this, Settings.ACTION_ACCESSIBILITY_SETTINGS));
     }
 
     private void reverseRow(TextView[] views) {
@@ -409,6 +442,10 @@ public final class LauncherSettingsActivity extends Activity {
                         : wallpaperCurrent != null ? wallpaperCurrent
                         : getString(R.string.wallpaper_theme_default)));
         openOnStartChoice.setText(getString(R.string.open_on_start_state, openOnStartLabel()));
+        boolean serviceActive = ItachiTheme.isHomeServiceActive(this);
+        keepAsHomeChoice.setText("Keep as Home (Home Key Redirect): " + (keepAsHome ? "On" : "Off"));
+        accessibilityChoice.setText("Home Key Accessibility Service: "
+                + (serviceActive ? "Active" : "Not enabled — open TV Accessibility"));
         followThemeChoice.setSelected(!hasOnTvChoices());
     }
 

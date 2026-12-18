@@ -114,7 +114,15 @@ jobs:
             \`\`\`bash
             adb connect <TV_IP>:5555
             adb -s <TV_IP>:5555 install -r ${{ steps.pkg.outputs.apk_name }}
+            adb -s <TV_IP>:5555 shell cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity
             \`\`\`
+          - **If pressing Home still returns to the stock launcher:**
+            1. Open **Launcher Settings → Keep as Home (Home Key Redirect): On** and enable **Clean Your TV** in TV **Accessibility** settings, **OR**
+            2. Disable the stock launcher over ADB after confirming this launcher works:
+               \`\`\`bash
+               adb -s <TV_IP>:5555 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+               adb -s <TV_IP>:5555 shell pm disable-user --user 0 <STOCK_LAUNCHER_PACKAGE>
+               \`\`\`
           EOF
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then

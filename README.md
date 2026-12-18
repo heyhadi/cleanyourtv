@@ -99,6 +99,39 @@ adb -s <TV_IP>:5555 install -r app/build/outputs/apk/release/app-release.apk
 
 ---
 
+## Keep It as Your Permanent Home Launcher (Fix Home Button Returning to Stock)
+
+Simply installing an APK on Android TV / Google TV does **not** automatically make it the default Home app — pressing the remote's **Home** button will still return to your TV's stock launcher unless you set it once. Use whichever option fits your TV:
+
+### Option A — Directly on the TV (No PC / No ADB, if your TV exposes Home Picker or Accessibility)
+1. Open **Launcher Settings** (top-right **Theme** button → **Theme & Eye Settings...**, or long-press **Settings** → **Launcher settings**).
+2. Scroll down and select **`Choose default home`** → pick **Clean Your TV** (works on TVs that expose Android's Home picker).
+3. If your TV hides the Home picker or still jumps back to the stock launcher:
+   - Turn on **`Keep as Home (Home Key Redirect): On`**, then open **`Home Key Accessibility Service`** and enable **Clean Your TV** in Android's **Accessibility** settings.
+   - *(On TVs that lock Accessibility settings in the UI, use Option B once over ADB, or remap the Home button with **Button Mapper**).*
+
+### Option B — Permanent & Cleanest via ADB (Recommended for Google TV / Android TV)
+1. **Set this launcher as the default Home activity:**
+   ```bash
+   adb connect <TV_IP>:5555
+   adb -s <TV_IP>:5555 shell cmd package set-home-activity --user 0 com.gathin.tvhome/.MainActivity
+   ```
+2. **If pressing Home still opens the stock launcher**, find its package name and disable (never uninstall!) it:
+   ```bash
+   # Check which package currently handles HOME
+   adb -s <TV_IP>:5555 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+
+   # Disable the stock launcher (common examples: com.google.android.apps.tv.launcherx or com.google.android.tvlauncher)
+   adb -s <TV_IP>:5555 shell pm disable-user --user 0 <STOCK_LAUNCHER_PACKAGE>
+   ```
+   > **Safety notes:** Always verify `com.gathin.tvhome` opens cleanly before disabling the stock launcher. On **CVTE boards** (`com.cvte.*`), run `set-home-activity` and reboot first before disabling anything. On **Xiaomi / Mi TV** remotes where Home sends `KEYCODE_ALL_APPS`, also enable the built-in helper:
+   > ```bash
+   > adb -s <TV_IP>:5555 shell settings put secure enabled_accessibility_services com.gathin.tvhome/.HomeKeyService
+   > adb -s <TV_IP>:5555 shell settings put secure accessibility_enabled 1
+   > ```
+
+---
+
 ## Upstream & License
 
 Based on [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv) — all debloat lists, tools (`tools/`), add-ons (`addons/`), and safety documentation from upstream remain intact. This branch merged upstream `main` on 16 December 2026 (upstream head `e48b613`, 8 December 2026); for the full upstream debloat guide, see the [upstream README](https://github.com/Gathin23/cleanyourtv#readme). Released under the [MIT License](LICENSE).
